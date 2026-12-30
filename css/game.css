@@ -12,7 +12,10 @@
   --energy: #38bdf8;
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
 
 html, body {
   margin: 0;
@@ -22,12 +25,15 @@ html, body {
   font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
+  touch-action: manipulation;
 }
 
 .page {
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   max-width: none;
   margin: 0;
   padding: 0;
@@ -2465,4 +2471,483 @@ kbd {
   border-color: #4ade80;
   color: #ecfdf5;
   box-shadow: 0 0 12px rgba(74, 222, 128, 0.3);
+}
+
+/* ========================================================
+   MOBILE TOUCH CONTROLS & RESPONSIVE UI
+   ======================================================== */
+.mobile-controls {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  display: none;
+  pointer-events: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.arena-shell.in-match.touch-ui .mobile-controls {
+  display: block;
+}
+
+.arena-shell.in-match.touch-ui .lol-dock {
+  display: none;
+}
+
+.arena-shell.in-match.touch-ui .floating-controls {
+  top: 8px;
+  bottom: auto;
+  right: 10px;
+}
+
+.mob-left-pad {
+  position: absolute;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.mob-dpad {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.mob-btn {
+  position: relative;
+  appearance: none;
+  border: 2px solid rgba(255, 255, 255, 0.26);
+  background: rgba(10, 16, 32, 0.62);
+  backdrop-filter: blur(5px);
+  color: #f8fafc;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  transition: transform 0.06s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.mob-btn.pressed,
+.mob-btn:active {
+  transform: scale(0.92);
+  border-color: #fde047;
+  background: rgba(34, 48, 84, 0.85);
+}
+
+.mob-dir-btn {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  font-size: 24px;
+  font-weight: 900;
+}
+
+.mob-block-btn {
+  width: 62px;
+  height: 46px;
+  border-radius: 14px;
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(12, 26, 48, 0.68);
+  gap: 1px;
+}
+
+.mob-block-btn.pressed {
+  border-color: #38bdf8;
+  background: rgba(14, 116, 144, 0.78);
+}
+
+.mob-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.mob-lbl,
+.mob-tag-lbl {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: #cbd5e1;
+  line-height: 1;
+  z-index: 3;
+}
+
+.mob-center-energy {
+  position: absolute;
+  left: 50%;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(210px, 34vw);
+  pointer-events: none;
+}
+
+.mob-energy-bar {
+  position: relative;
+  width: 100%;
+  height: 16px;
+  border-radius: 999px;
+  background: rgba(6, 11, 24, 0.78);
+  border: 1.5px solid rgba(200, 155, 60, 0.75);
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+
+.mob-energy-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #0284c7, #38bdf8, #818cf8);
+  transition: width 0.08s linear;
+}
+
+.mob-energy-fill.ult-ready {
+  background: linear-gradient(90deg, #f59e0b, #fde047, #4ade80);
+  box-shadow: 0 0 12px rgba(253, 224, 71, 0.7);
+}
+
+.mob-energy-text {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.mob-right-pad {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.mob-util-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  pointer-events: auto;
+}
+
+.mob-util-btn,
+.mob-jump-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  gap: 1px;
+}
+
+.mob-jump-btn {
+  width: 50px;
+  height: 50px;
+  border-color: rgba(74, 222, 128, 0.6);
+  background: rgba(16, 48, 34, 0.72);
+}
+
+.mob-combat-cluster {
+  position: relative;
+  width: 196px;
+  height: 138px;
+  pointer-events: none;
+}
+
+.mob-punch-btn {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  border-color: rgba(253, 224, 71, 0.8);
+  background: radial-gradient(circle at 30% 30%, rgba(234, 179, 8, 0.35), rgba(15, 23, 42, 0.82));
+}
+
+.mob-punch-btn .lol-icon {
+  font-size: 30px;
+}
+
+.mob-skill-btn {
+  position: absolute;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  border-color: rgba(148, 163, 184, 0.65);
+}
+
+#mobBtn_skill1 { right: 84px; bottom: 4px; }
+#mobBtn_skill2 { right: 76px; bottom: 62px; }
+#mobBtn_skill3 { right: 24px; bottom: 86px; }
+#mobBtn_skill4 { right: 134px; bottom: 38px; border-color: rgba(251, 191, 36, 0.8); }
+
+.mob-btn .lol-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 68%;
+  height: 68%;
+  pointer-events: none;
+}
+
+.mob-btn .lol-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.mob-btn .lol-cost {
+  top: 2px;
+  right: 4px;
+  font-size: 9px;
+  padding: 0 3px;
+}
+
+.mob-btn.on-cd {
+  opacity: 0.65;
+}
+
+.mob-btn.oom {
+  opacity: 0.48;
+  filter: grayscale(0.5);
+}
+
+.mob-btn.combo-ready {
+  border-color: #fde047;
+  box-shadow: 0 0 14px rgba(253, 224, 71, 0.65);
+}
+
+.mob-btn.ready-ult {
+  border-color: #4ade80;
+  box-shadow: 0 0 16px rgba(74, 222, 128, 0.75);
+}
+
+/* Portrait Orientation Hint */
+.rotate-hint {
+  position: absolute;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 28;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(253, 224, 71, 0.55);
+  color: #fef08a;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+}
+
+.rotate-hint button {
+  appearance: none;
+  border: none;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+@media (orientation: portrait) and (max-width: 768px) {
+  .arena-shell.in-match:not(.dismiss-rotate) .rotate-hint {
+    display: flex;
+  }
+}
+
+/* Responsive adjustments for Mobile & Small Screens */
+@media (max-width: 960px), (max-height: 540px) {
+  .fc-btn {
+    width: 32px;
+    height: 32px;
+    font-size: 14px;
+    border-radius: 8px;
+  }
+
+  .floating-controls {
+    top: 6px;
+    right: 8px;
+    gap: 4px;
+  }
+
+  .hud {
+    top: 8px;
+    left: 10px;
+    right: 10px;
+    grid-template-columns: 1fr 68px 1fr;
+    gap: 8px;
+  }
+
+  .fighter-name {
+    font-size: 11px;
+  }
+
+  .hp-bar {
+    height: 16px;
+  }
+
+  .hp-text {
+    font-size: 10px;
+  }
+
+  .timer-box {
+    padding: 4px 6px;
+  }
+
+  .timer-num {
+    font-size: 20px;
+  }
+
+  .round-label {
+    font-size: 9px;
+  }
+
+  .screen-overlay {
+    padding: 12px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    align-items: flex-start;
+  }
+
+  .title-content,
+  .mode-content {
+    margin: auto 0;
+  }
+
+  .game-logo {
+    font-size: clamp(26px, 6vw, 44px);
+  }
+
+  .game-tagline {
+    font-size: 12px;
+  }
+
+  .hero-start-btn img {
+    max-width: 210px;
+  }
+
+  .mode-btn-pair {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+  }
+
+  .mode-hero-btn {
+    max-width: 220px;
+  }
+
+  .online-hub-modal,
+  .help-modal,
+  .result-modal {
+    width: min(520px, 96vw);
+    max-height: 92dvh;
+    overflow-y: auto;
+    padding: 14px 16px;
+    margin: auto 0;
+  }
+
+  .cs-panel {
+    width: 98vw;
+    height: auto;
+    max-height: 94dvh;
+    padding: 10px 12px;
+    margin: auto 0;
+  }
+
+  .cs-header {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .cs-roster-grid {
+    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+    gap: 6px;
+  }
+
+  .mob-dir-btn {
+    width: 56px;
+    height: 56px;
+    font-size: 20px;
+  }
+
+  .mob-block-btn {
+    width: 56px;
+    height: 40px;
+  }
+
+  .mob-combat-cluster {
+    width: 176px;
+    height: 124px;
+  }
+
+  .mob-punch-btn {
+    width: 66px;
+    height: 66px;
+  }
+
+  .mob-skill-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  #mobBtn_skill1 { right: 74px; bottom: 2px; }
+  #mobBtn_skill2 { right: 66px; bottom: 54px; }
+  #mobBtn_skill3 { right: 20px; bottom: 76px; }
+  #mobBtn_skill4 { right: 120px; bottom: 32px; }
+
+  .mob-util-btn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .mob-jump-btn {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.author-credit {
+  margin-top: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(10, 16, 32, 0.72);
+  border: 1px solid rgba(255, 226, 130, 0.28);
+  color: #cbd5e1;
+  font-size: 12.5px;
+  letter-spacing: 0.2px;
+  backdrop-filter: blur(4px);
+}
+
+.author-credit strong {
+  color: #fde047;
+}
+
+.author-credit a {
+  color: #38bdf8;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.author-credit a:hover {
+  text-decoration: underline;
 }

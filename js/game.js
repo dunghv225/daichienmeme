@@ -88,6 +88,11 @@
       this.elapsed = 0;
 
       this.keys = new Set();
+      this.touchHeld = { left: false, right: false, block: false };
+      this.touchUIEnabled = ('ontouchstart' in window)
+        || (navigator.maxTouchPoints > 0)
+        || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+        || window.innerWidth <= 960;
       this.queuedJump = false;
       this.queuedJ = false;
       this.queuedSkill = null;
@@ -157,10 +162,17 @@
       };
     }
 
+    _getHeldState() {
+      return {
+        left: this.keys.has('a') || this.keys.has('arrowleft') || this.touchHeld.left,
+        right: this.keys.has('d') || this.keys.has('arrowright') || this.touchHeld.right,
+        block: this.keys.has('s') || this.keys.has('arrowdown') || this.touchHeld.block
+      };
+    }
+
     _getHeldHorizDir() {
-      const left = this.keys.has('a') || this.keys.has('arrowleft');
-      const right = this.keys.has('d') || this.keys.has('arrowright');
-      return (right ? 1 : 0) - (left ? 1 : 0);
+      const held = this._getHeldState();
+      return (held.right ? 1 : 0) - (held.left ? 1 : 0);
     }
 
     _getLocalFighter() {
@@ -302,8 +314,23 @@
         skillButtons: {},
         dashButton: null,
         dodgeButton: null,
-        tagButton: null
+        tagButton: null,
+        mobSkillButtons: {},
+        mobDashButton: null,
+        mobDodgeButton: null,
+        mobTagButton: null,
+        mobEnergyFill: document.getElementById('mobEnergyFill'),
+        mobEnergyText: document.getElementById('mobEnergyText'),
+        btnTouchToggle: document.getElementById('btnTouchToggle'),
+        btnDismissRotate: document.getElementById('btnDismissRotate')
       };
+
+      if (this.ui.arenaShell) {
+        this.ui.arenaShell.classList.toggle('touch-ui', this.touchUIEnabled);
+      }
+      if (this.ui.btnTouchToggle) {
+        this.ui.btnTouchToggle.classList.toggle('active', this.touchUIEnabled);
+      }
 
       this.previewCtx = this.ui.charPreviewCanvas ? this.ui.charPreviewCanvas.getContext('2d') : null;
 
@@ -551,6 +578,21 @@
       // Mute button
       this.ui.btnMute.addEventListener('click', toggleSound);
 
+      if (this.ui.btnTouchToggle) {
+        this.ui.btnTouchToggle.addEventListener('click', () => {
+          this.touchUIEnabled = !this.touchUIEnabled;
+          if (!this.touchUIEnabled) this._resetTouchHeld();
+          if (this.ui.arenaShell) this.ui.arenaShell.classList.toggle('touch-ui', this.touchUIEnabled);
+          this.ui.btnTouchToggle.classList.toggle('active', this.touchUIEnabled);
+        });
+      }
+
+      if (this.ui.btnDismissRotate) {
+        this.ui.btnDismissRotate.addEventListener('click', () => {
+          if (this.ui.arenaShell) this.ui.arenaShell.classList.add('dismiss-rotate');
+        });
+      }
+
       // LoL-Style In-Arena Skill Dock (6 Icon Slots)
       ['punch', 'skill1', 'skill2', 'skill3', 'skill4'].forEach(k => {
         const btn = document.getElementById('btn_' + k);
@@ -628,6 +670,8 @@
           }
         });
       }
+
+      this._bindMobileControls();
 
       // Keyboard controls
       window.addEventListener('keydown', e => {
@@ -742,9 +786,177 @@
       });
       window.addEventListener('blur', () => {
         this.keys.clear();
+        this._resetTouchHeld();
         if (this.mode === 'online' && this.screen === 'playing' && this.phase === 'fighting') {
           this._syncOnlineHeld(true);
         }
+      });
+    }
+
+    _resetTouchHeld() {
+      this.touchHeld.left = false;
+      this.touchHeld.right = false;
+      this.touchHeld.block = false;
+      const ids = ['mobBtnLeft', 'mobBtnRight', 'mobBtnBlock'];
+      for (let i = 0; i < ids.length; i++) {
+        const el = document.getElementById(ids[i]);
+        if (el) el.classList.remove('pressed');
+      }
+    }
+
+    _bindMobileControls() {
+      const bindActionTap = (btn, fn) => {
+        if (!btn) return;
+        const release = () => btn.classList.remove('pressed');
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          this.audio.unlock();
+          btn.classList.add('pressed');
+          if (this.phase === 'fighting' && !this.paused) fn();
+        });
+        btn.addEventListener('pointerup', release);
+        btn.addEventListener('pointercancel', release);
+        btn.addEventListener('pointerleave', release);
+      };
+
+      const dpad = document.getElementById('mobDpad');
+      const btnLeft = document.getElementById('mobBtnLeft');
+      const btnRight = document.getElementById('mobBtnRight');
+      const setHoriz = (leftOn, rightOn) => {
+        const changed = this.touchHeld.left !== leftOn || this.touchHeld.right !== rightOn;
+        this.touchHeld.left = leftOn;
+        this.touchHeld.right = rightOn;
+        if (btnLeft) btnLeft.classList.toggle('pressed', leftOn);
+        if (btnRight) btnRight.classList.toggle('pressed', rightOn);
+        if (changed && this.mode === 'online' && this.screen === 'playing' && this.phase === 'fighting') {
+          this._syncOnlineHeld(false);
+        }
+      };
+
+      if (dpad && btnLeft && btnRight) {
+        const updateFromTouches = (touches) => {
+          let wantLeft = false;
+          let wantRight = false;
+          const lRect = btnLeft.getBoundingClientRect();
+          const rRect = btnRight.getBoundingClientRect();
+          const pad = 14;
+          for (let i = 0; i < touches.length; i++) {
+            const t = touches[i];
+            if (t.clientX >= lRect.left - pad && t.clientX <= lRect.right + 4 && t.clientY >= lRect.top - pad && t.clientY <= lRect.bottom + pad) {
+              wantLeft = true;
+            } else if (t.clientX >= rRect.left - 4 && t.clientX <= rRect.right + pad && t.clientY >= rRect.top - pad && t.clientY <= rRect.bottom + pad) {
+              wantRight = true;
+            }
+          }
+          setHoriz(wantLeft, wantRight);
+        };
+
+        dpad.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          this.audio.unlock();
+          updateFromTouches(e.touches);
+        }, { passive: false });
+        dpad.addEventListener('touchmove', (e) => {
+          e.preventDefault();
+          updateFromTouches(e.touches);
+        }, { passive: false });
+        dpad.addEventListener('touchend', (e) => {
+          e.preventDefault();
+          updateFromTouches(e.touches);
+        }, { passive: false });
+        dpad.addEventListener('touchcancel', () => setHoriz(false, false));
+
+        // Mouse/desktop pointer fallback for testing
+        const bindMouseDir = (el, isLeft) => {
+          el.addEventListener('pointerdown', (e) => {
+            if (e.pointerType === 'touch') return;
+            e.preventDefault();
+            this.audio.unlock();
+            setHoriz(isLeft, !isLeft);
+          });
+          const up = (e) => {
+            if (e.pointerType === 'touch') return;
+            setHoriz(false, false);
+          };
+          el.addEventListener('pointerup', up);
+          el.addEventListener('pointercancel', up);
+          el.addEventListener('pointerleave', up);
+        };
+        bindMouseDir(btnLeft, true);
+        bindMouseDir(btnRight, false);
+      }
+
+      const btnBlock = document.getElementById('mobBtnBlock');
+      if (btnBlock) {
+        const setBlock = (on) => {
+          if (this.touchHeld.block === on) return;
+          this.touchHeld.block = on;
+          btnBlock.classList.toggle('pressed', on);
+          if (this.mode === 'online' && this.screen === 'playing' && this.phase === 'fighting') {
+            this._syncOnlineHeld(false);
+          }
+        };
+        btnBlock.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          this.audio.unlock();
+          if (btnBlock.setPointerCapture) {
+            try { btnBlock.setPointerCapture(e.pointerId); } catch (_) {}
+          }
+          setBlock(true);
+        });
+        btnBlock.addEventListener('pointerup', () => setBlock(false));
+        btnBlock.addEventListener('pointercancel', () => setBlock(false));
+      }
+
+      ['punch', 'skill1', 'skill2', 'skill3', 'skill4'].forEach((k) => {
+        const btn = document.getElementById('mobBtn_' + k);
+        if (!btn) return;
+        this.ui.mobSkillButtons[k] = {
+          btn,
+          iconEl: btn.querySelector('.lol-icon'),
+          cdSweep: btn.querySelector('.lol-cd-sweep'),
+          cdText: btn.querySelector('.lol-cd-text')
+        };
+        bindActionTap(btn, () => {
+          const dir = this._getHeldHorizDir();
+          if (this.mode === 'online') this.net.sendInput({ skill: k, skillDir: dir });
+          else { this.queuedSkill = k; this.queuedSkillDir = dir; }
+        });
+      });
+
+      const mobJump = document.getElementById('mobBtn_jump');
+      bindActionTap(mobJump, () => {
+        if (this.mode === 'online') this.net.sendInput({ jumpPressed: true });
+        else this.queuedJump = true;
+      });
+
+      const regMobUtil = (id, prop, fn) => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        this.ui[prop] = {
+          btn,
+          iconEl: btn.querySelector('.lol-icon'),
+          cdSweep: btn.querySelector('.lol-cd-sweep'),
+          cdText: btn.querySelector('.lol-cd-text')
+        };
+        if (window.MemePK.SkillIcons && this.ui[prop].iconEl) {
+          const utilKey = id.replace('mobBtn_', '');
+          this.ui[prop].iconEl.innerHTML = window.MemePK.SkillIcons.getUtility(utilKey);
+        }
+        bindActionTap(btn, fn);
+      };
+
+      regMobUtil('mobBtn_dash', 'mobDashButton', () => {
+        if (this.mode === 'online') this.net.sendInput({ dash: true });
+        else this.queuedDash = true;
+      });
+      regMobUtil('mobBtn_dodge', 'mobDodgeButton', () => {
+        if (this.mode === 'online') this.net.sendInput({ dodge: true });
+        else this.queuedDodge = true;
+      });
+      regMobUtil('mobBtn_tag', 'mobTagButton', () => {
+        if (this.mode === 'online') this.net.sendInput({ tag: -1 });
+        else this.queuedTag = -1;
       });
     }
 
@@ -1733,21 +1945,22 @@
       const skillEntries = localDef.skillList || [];
       const skillIconLib = window.MemePK.SkillIcons;
       ['punch', 'skill1', 'skill2', 'skill3', 'skill4'].forEach(k => {
-        const ui = this.ui.skillButtons[k];
-        if (!ui) return;
-        if (ui.iconEl) {
-          if (skillIconLib) {
-            ui.iconEl.innerHTML = skillIconLib.get(localDef.id, k);
-            ui.iconEl.dataset.iconKey = localDef.id + ':' + k;
-          } else {
-            ui.iconEl.textContent = icons[k] || '⚡';
+        [this.ui.skillButtons[k], this.ui.mobSkillButtons[k]].forEach(ui => {
+          if (!ui) return;
+          if (ui.iconEl) {
+            if (skillIconLib) {
+              ui.iconEl.innerHTML = skillIconLib.get(localDef.id, k);
+              ui.iconEl.dataset.iconKey = localDef.id + ':' + k;
+            } else {
+              ui.iconEl.textContent = icons[k] || '⚡';
+            }
           }
-        }
-        const meta = skillEntries.find(s => s.skillKey === k);
-        if (ui.tipEl) {
-          const skDef = lf.getSkillDef(k);
-          ui.tipEl.textContent = (lbls[k] || k) + (skDef ? ' • ' + skDef.damage + ' dmg' + (skDef.cost > 0 ? ' • ' + skDef.cost + ' Nộ' : '') : '') + (meta ? ' (' + meta.range + ')' : '');
-        }
+          const meta = skillEntries.find(s => s.skillKey === k);
+          if (ui.tipEl) {
+            const skDef = lf.getSkillDef(k);
+            ui.tipEl.textContent = (lbls[k] || k) + (skDef ? ' • ' + skDef.damage + ' dmg' + (skDef.cost > 0 ? ' • ' + skDef.cost + ' Nộ' : '') : '') + (meta ? ' (' + meta.range + ')' : '');
+          }
+        });
       });
     }
 
@@ -1919,11 +2132,12 @@
     }
 
     _getPlayerInput() {
+      const held = this._getHeldState();
       const inp = {
-        left: this.keys.has('a') || this.keys.has('arrowleft'),
-        right: this.keys.has('d') || this.keys.has('arrowright'),
+        left: held.left,
+        right: held.right,
         jumpPressed: this.queuedJump,
-        block: this.keys.has('s') || this.keys.has('arrowdown'),
+        block: held.block,
         dash: this.queuedDash,
         dodge: this.queuedDodge,
         tag: this.queuedTag,
@@ -2030,9 +2244,7 @@
 
     _syncOnlineHeld(force) {
       if (!this.net || !this.net.connected) return;
-      const left = this.keys.has('a') || this.keys.has('arrowleft');
-      const right = this.keys.has('d') || this.keys.has('arrowright');
-      const block = this.keys.has('s') || this.keys.has('arrowdown');
+      const { left, right, block } = this._getHeldState();
       if (force || left !== this.lastSentHeld.left || right !== this.lastSentHeld.right || block !== this.lastSentHeld.block) {
         this.lastSentHeld = { left, right, block };
         this.heldHeartbeat = 0;
@@ -2253,10 +2465,11 @@
       const jKickPrimed = (lf.jComboStage === 1 && lf.jComboTimer > 0 && lf.cooldowns.kick <= 0)
         || (lf.state === 'skill' && lf.activeSkill === 'punch');
       const lfIcons = (lf.charDef && lf.charDef.icons) || {};
-      if (this.ui.skillButtons.punch && this.ui.skillButtons.punch.iconEl) {
-        const iconEl = this.ui.skillButtons.punch.iconEl;
-        const skillIconLib = window.MemePK.SkillIcons;
-        const wantKey = jKickPrimed ? 'util:kick' : (lf.charDef.id + ':punch');
+      const skillIconLib = window.MemePK.SkillIcons;
+      const wantKey = jKickPrimed ? 'util:kick' : (lf.charDef.id + ':punch');
+      [this.ui.skillButtons.punch, this.ui.mobSkillButtons.punch].forEach(pUi => {
+        if (!pUi || !pUi.iconEl) return;
+        const iconEl = pUi.iconEl;
         if (iconEl.dataset.iconKey !== wantKey) {
           iconEl.dataset.iconKey = wantKey;
           if (skillIconLib) {
@@ -2265,77 +2478,69 @@
             iconEl.textContent = jKickPrimed ? '🦵' : (lfIcons.punch || '👊');
           }
         }
-      }
+      });
 
+      const enPct = Math.max(0, Math.min(100, (lf.energy / maxEn) * 100));
+      const enText = Math.floor(lf.energy) + ' / ' + maxEn + ' NỘ';
       if (this.ui.dockEnergyFill && this.ui.dockEnergyText) {
-        const enPct = Math.max(0, Math.min(100, (lf.energy / maxEn) * 100));
         this.ui.dockEnergyFill.style.width = enPct + '%';
         this.ui.dockEnergyFill.classList.toggle('ult-ready', lf.energy >= 75);
-        this.ui.dockEnergyText.textContent = Math.floor(lf.energy) + ' / ' + maxEn + ' NỘ';
+        this.ui.dockEnergyText.textContent = enText;
+      }
+      if (this.ui.mobEnergyFill && this.ui.mobEnergyText) {
+        this.ui.mobEnergyFill.style.width = enPct + '%';
+        this.ui.mobEnergyFill.classList.toggle('ult-ready', lf.energy >= 75);
+        this.ui.mobEnergyText.textContent = enText;
       }
 
       ['punch', 'skill1', 'skill2', 'skill3', 'skill4'].forEach(k => {
         const def = lf.getSkillDef(k);
-        const ui = this.ui.skillButtons[k];
-        if (!ui || !def) return;
+        if (!def) return;
         const cd = lf.cooldowns[k];
         const noEnergy = lf.energy < def.cost;
         const isSilenced = lf.silenceTimer > 0 && (k === 'skill2' || k === 'skill3' || k === 'skill4');
-        ui.btn.classList.toggle('on-cd', cd > 0 && !(k === 'punch' && jKickPrimed));
-        ui.btn.classList.toggle('oom', (noEnergy || isSilenced) && cd <= 0);
-        ui.btn.classList.toggle('combo-ready', (k === 'skill1' && canCancelK) || (k === 'punch' && jKickPrimed));
-        ui.btn.classList.toggle('ready-ult', def.isUltimate && cd <= 0 && !noEnergy && !isSilenced);
-        if (cd > 0) {
-          const deg = Math.min(360, (cd / def.cooldown) * 360);
-          ui.cdSweep.style.setProperty('--cd-deg', deg.toFixed(1) + 'deg');
-          ui.cdText.textContent = cd >= 1 ? Math.ceil(cd) : cd.toFixed(1);
-        } else if (isSilenced) {
-          ui.cdSweep.style.setProperty('--cd-deg', '360deg');
-          ui.cdText.textContent = '🔇';
-        } else {
-          ui.cdSweep.style.setProperty('--cd-deg', '0deg');
-          ui.cdText.textContent = '';
-        }
+        [this.ui.skillButtons[k], this.ui.mobSkillButtons[k]].forEach(ui => {
+          if (!ui) return;
+          ui.btn.classList.toggle('on-cd', cd > 0 && !(k === 'punch' && jKickPrimed));
+          ui.btn.classList.toggle('oom', (noEnergy || isSilenced) && cd <= 0);
+          ui.btn.classList.toggle('combo-ready', (k === 'skill1' && canCancelK) || (k === 'punch' && jKickPrimed));
+          ui.btn.classList.toggle('ready-ult', def.isUltimate && cd <= 0 && !noEnergy && !isSilenced);
+          if (cd > 0) {
+            const deg = Math.min(360, (cd / def.cooldown) * 360);
+            ui.cdSweep.style.setProperty('--cd-deg', deg.toFixed(1) + 'deg');
+            ui.cdText.textContent = cd >= 1 ? Math.ceil(cd) : cd.toFixed(1);
+          } else if (isSilenced) {
+            ui.cdSweep.style.setProperty('--cd-deg', '360deg');
+            ui.cdText.textContent = '🔇';
+          } else {
+            ui.cdSweep.style.setProperty('--cd-deg', '0deg');
+            ui.cdText.textContent = '';
+          }
+        });
       });
 
-      const dcd = lf.dashCooldown;
-      this.ui.dashButton.btn.classList.toggle('on-cd', dcd > 0);
-      if (dcd > 0) {
-        const deg = Math.min(360, (dcd / this.cfg.DASH.COOLDOWN) * 360);
-        this.ui.dashButton.cdSweep.style.setProperty('--cd-deg', deg.toFixed(1) + 'deg');
-        this.ui.dashButton.cdText.textContent = dcd >= 1 ? Math.ceil(dcd) : dcd.toFixed(1);
-      } else {
-        this.ui.dashButton.cdSweep.style.setProperty('--cd-deg', '0deg');
-        this.ui.dashButton.cdText.textContent = '';
-      }
-
-      if (this.ui.dodgeButton) {
-        const qcd = lf.dodgeCooldown || 0;
-        this.ui.dodgeButton.btn.classList.toggle('on-cd', qcd > 0);
-        this.ui.dodgeButton.btn.classList.toggle('combo-ready', (lf.dodgeWindow || 0) > 0);
-        if (qcd > 0) {
-          const deg = Math.min(360, (qcd / this.cfg.DODGE.COOLDOWN) * 360);
-          this.ui.dodgeButton.cdSweep.style.setProperty('--cd-deg', deg.toFixed(1) + 'deg');
-          this.ui.dodgeButton.cdText.textContent = qcd >= 1 ? Math.ceil(qcd) : qcd.toFixed(1);
-        } else {
-          this.ui.dodgeButton.cdSweep.style.setProperty('--cd-deg', '0deg');
-          this.ui.dodgeButton.cdText.textContent = '';
+      const syncUtilCd = (uiList, cdVal, maxCd, isComboReady) => {
+        for (let i = 0; i < uiList.length; i++) {
+          const ui = uiList[i];
+          if (!ui) continue;
+          ui.btn.classList.toggle('on-cd', cdVal > 0);
+          if (typeof isComboReady === 'boolean') ui.btn.classList.toggle('combo-ready', isComboReady);
+          if (cdVal > 0) {
+            const deg = Math.min(360, (cdVal / maxCd) * 360);
+            ui.cdSweep.style.setProperty('--cd-deg', deg.toFixed(1) + 'deg');
+            ui.cdText.textContent = cdVal >= 1 ? Math.ceil(cdVal) : cdVal.toFixed(1);
+          } else {
+            ui.cdSweep.style.setProperty('--cd-deg', '0deg');
+            ui.cdText.textContent = '';
+          }
         }
-      }
+      };
 
-      if (this.ui.tagButton) {
-        const isP2 = this.mode === 'online' && this.mySide === 'p2';
-        const tcd = isP2 ? (this.aiTagCd || 0) : (this.p1TagCd || 0);
-        this.ui.tagButton.btn.classList.toggle('on-cd', tcd > 0);
-        if (tcd > 0) {
-          const deg = Math.min(360, (tcd / this.cfg.TAG.COOLDOWN) * 360);
-          this.ui.tagButton.cdSweep.style.setProperty('--cd-deg', deg.toFixed(1) + 'deg');
-          this.ui.tagButton.cdText.textContent = tcd >= 1 ? Math.ceil(tcd) : tcd.toFixed(1);
-        } else {
-          this.ui.tagButton.cdSweep.style.setProperty('--cd-deg', '0deg');
-          this.ui.tagButton.cdText.textContent = '';
-        }
-      }
+      syncUtilCd([this.ui.dashButton, this.ui.mobDashButton], lf.dashCooldown, this.cfg.DASH.COOLDOWN);
+      syncUtilCd([this.ui.dodgeButton, this.ui.mobDodgeButton], lf.dodgeCooldown || 0, this.cfg.DODGE.COOLDOWN, (lf.dodgeWindow || 0) > 0);
+      const isP2 = this.mode === 'online' && this.mySide === 'p2';
+      const tcd = isP2 ? (this.aiTagCd || 0) : (this.p1TagCd || 0);
+      syncUtilCd([this.ui.tagButton, this.ui.mobTagButton], tcd, this.cfg.TAG.COOLDOWN);
     }
 
     _pullPendingProjectile(fighter) {

@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Đại Chiến Meme — PK Arena (Online &amp; AI)</title>
   <link rel="stylesheet" href="css/game.css" />
 </head>
@@ -16,6 +16,7 @@
       <!-- Compact Floating Utility Controls (no Hitbox, no Sprite link) -->
       <div class="floating-controls" id="floatingControls">
         <span class="ping-badge" id="pingBadge" style="display:none;">📶 --ms</span>
+        <button class="fc-btn" id="btnTouchToggle" title="Bật/tắt phím cảm ứng">🎮</button>
         <button class="fc-btn" id="btnTopSim" title="Mô phỏng chiêu trực tiếp">🎬</button>
         <button class="fc-btn active" id="btnMute" title="Bật/tắt âm thanh">🔊</button>
         <button class="fc-btn" id="btnPause" title="Tạm dừng (P)">⏸</button>
@@ -163,6 +164,91 @@
         </div>
       </div>
 
+      <!-- Mobile Touch Controls (shown on touch/small screens during match) -->
+      <div class="mobile-controls" id="mobileControls" aria-hidden="true">
+        <div class="mob-left-pad">
+          <button class="mob-btn mob-block-btn" id="mobBtnBlock" type="button" aria-label="Đỡ đòn">
+            <span class="mob-icon">🛡️</span>
+            <span class="mob-lbl">ĐỠ</span>
+          </button>
+          <div class="mob-dpad" id="mobDpad">
+            <button class="mob-btn mob-dir-btn" id="mobBtnLeft" type="button" aria-label="Sang trái">◀</button>
+            <button class="mob-btn mob-dir-btn" id="mobBtnRight" type="button" aria-label="Sang phải">▶</button>
+          </div>
+        </div>
+
+        <div class="mob-center-energy">
+          <div class="mob-energy-bar">
+            <div class="mob-energy-fill" id="mobEnergyFill" style="width:30%;"></div>
+            <span class="mob-energy-text" id="mobEnergyText">30 / 100 NỘ</span>
+          </div>
+        </div>
+
+        <div class="mob-right-pad">
+          <div class="mob-util-row">
+            <button class="mob-btn mob-util-btn" id="mobBtn_tag" type="button" aria-label="Đổi tướng">
+              <span class="lol-icon">🔄</span>
+              <span class="lol-cd-sweep"></span>
+              <span class="lol-cd-text"></span>
+              <span class="mob-tag-lbl">ĐỔI</span>
+            </button>
+            <button class="mob-btn mob-util-btn" id="mobBtn_dodge" type="button" aria-label="Né đòn">
+              <span class="lol-icon">🌀</span>
+              <span class="lol-cd-sweep"></span>
+              <span class="lol-cd-text"></span>
+              <span class="mob-tag-lbl">NÉ</span>
+            </button>
+            <button class="mob-btn mob-util-btn" id="mobBtn_dash" type="button" aria-label="Lướt nhanh">
+              <span class="lol-icon">💨</span>
+              <span class="lol-cd-sweep"></span>
+              <span class="lol-cd-text"></span>
+              <span class="mob-tag-lbl">LƯỚT</span>
+            </button>
+            <button class="mob-btn mob-jump-btn" id="mobBtn_jump" type="button" aria-label="Nhảy">
+              <span class="mob-icon">⬆</span>
+              <span class="mob-tag-lbl">NHẢY</span>
+            </button>
+          </div>
+
+          <div class="mob-combat-cluster">
+            <button class="mob-btn mob-skill-btn" id="mobBtn_skill1" type="button" aria-label="Chiêu 1">
+              <span class="lol-icon">🏏</span>
+              <span class="lol-cd-sweep"></span>
+              <span class="lol-cd-text"></span>
+            </button>
+            <button class="mob-btn mob-skill-btn" id="mobBtn_skill2" type="button" aria-label="Chiêu 2">
+              <span class="lol-icon">⚡</span>
+              <span class="lol-cost">20</span>
+              <span class="lol-cd-sweep"></span>
+              <span class="lol-cd-text"></span>
+            </button>
+            <button class="mob-btn mob-skill-btn" id="mobBtn_skill3" type="button" aria-label="Chiêu 3">
+              <span class="lol-icon">🔥</span>
+              <span class="lol-cost">35</span>
+              <span class="lol-cd-sweep"></span>
+              <span class="lol-cd-text"></span>
+            </button>
+            <button class="mob-btn mob-skill-btn ult-slot" id="mobBtn_skill4" type="button" aria-label="Chiêu cuối">
+              <span class="lol-icon">💥</span>
+              <span class="lol-cost">75</span>
+              <span class="lol-cd-sweep"></span>
+              <span class="lol-cd-text"></span>
+            </button>
+            <button class="mob-btn mob-punch-btn" id="mobBtn_punch" type="button" aria-label="Đấm thường">
+              <span class="lol-icon">👊</span>
+              <span class="lol-cd-sweep"></span>
+              <span class="lol-cd-text"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Non-blocking Portrait Orientation Hint -->
+      <div class="rotate-hint" id="rotateHint">
+        <span>📱 Xoay ngang màn hình để PK sướng hơn!</span>
+        <button type="button" id="btnDismissRotate" aria-label="Đóng">✕</button>
+      </div>
+
       <!-- Center Announcement -->
       <div class="center-banner" id="centerBanner">HIỆP 1</div>
 
@@ -184,6 +270,10 @@
             <button class="img-btn icon-img-btn" id="btnTitleHelp" title="Hướng dẫn điều khiển">
               <img src="assets/ui/icon_help.png" alt="Hướng dẫn" />
             </button>
+          </div>
+
+          <div class="author-credit">
+            Tác giả: <strong>Hoàng Việt Cường</strong> • SĐT: <a href="tel:0868288088">0868288088</a>
           </div>
         </div>
       </div>
