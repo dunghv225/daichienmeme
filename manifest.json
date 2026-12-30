@@ -1,0 +1,25 @@
+{
+  "name": "Đại Chiến Meme — PK Arena",
+  "short_name": "Đại Chiến Meme",
+  "description": "Game đối kháng 2D Tag-Team 3v3 Online & AI với 13 tướng meme",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#080b14",
+  "theme_color": "#080b14",
+  "icons": [
+    {
+      "src": "assets/ui/icon_trophy.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/ui/icon_trophy.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

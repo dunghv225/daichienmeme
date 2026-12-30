@@ -358,8 +358,20 @@
         this.ui.btnGfxQuality.title = isHigh ? 'Đồ họa: Nét (bấm để chuyển Mượt)' : 'Đồ họa: Mượt 60FPS (bấm để chuyển Nét)';
       }
       const apkBtn = document.getElementById('btnDownloadApk');
-      if (apkBtn && window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) {
-        apkBtn.style.display = 'none';
+      if (apkBtn) {
+        const isCap = window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform();
+        const isStandalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches);
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        if (isCap || isStandalone) {
+          apkBtn.style.display = 'none';
+        } else if (isIOS) {
+          apkBtn.textContent = '🍏 iPhone: Bấm Chia sẻ ⬆️ → Thêm vào MH chính';
+          apkBtn.removeAttribute('href');
+          apkBtn.removeAttribute('target');
+          apkBtn.style.background = 'linear-gradient(135deg, #2563eb, #4f46e5)';
+          apkBtn.style.borderColor = 'rgba(147, 197, 253, 0.7)';
+          apkBtn.style.cursor = 'default';
+        }
       }
 
       this.previewCtx = this.ui.charPreviewCanvas ? this.ui.charPreviewCanvas.getContext('2d') : null;
