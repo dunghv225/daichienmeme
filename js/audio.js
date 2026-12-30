@@ -5,13 +5,29 @@
     constructor() {
       this.ctx = null;
       this.muted = false;
+      this.bgmEnabled = true;
+      this.bgmDucked = false;
       this.noiseBuffer = null;
+      this.masterGain = null;
+      this.sfxGain = null;
+      this.bgmGain = null;
+      this.bgmTheme = 'none';
+      this.desiredTheme = 'none';
+      this.bgmTimer = null;
+      this.bgmStep = 0;
+      this.bgmNextTime = 0;
     }
 
     unlock() {
       if (this.ctx) {
         if (this.ctx.state === 'suspended') {
-          this.ctx.resume().catch(function () {});
+          this.ctx.resume().then(() => {
+            if (this.desiredTheme !== 'none' && this.bgmEnabled && !this.muted && !this.bgmTimer) {
+              this.setMusicTheme(this.desiredTheme);
+            }
+          }).catch(function () {});
+        } else if (this.desiredTheme !== 'none' && this.bgmEnabled && !this.muted && !this.bgmTimer) {
+          this.setMusicTheme(this.desiredTheme);
         }
         return;
       }
@@ -20,9 +36,45 @@
       try {
         this.ctx = new AC();
         this.noiseBuffer = this._createNoiseBuffer();
+
+        const comp = this.ctx.createDynamicsCompressor();
+        comp.threshold.value = -14;
+        comp.knee.value = 18;
+        comp.ratio.value = 4;
+        comp.attack.value = 0.005;
+        comp.release.value = 0.15;
+        comp.connect(this.ctx.destination);
+
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = this.muted ? 0 : 0.92;
+        this.masterGain.connect(comp);
+
+        this.sfxGain = this.ctx.createGain();
+        this.sfxGain.gain.value = 1.0;
+        this.sfxGain.connect(this.masterGain);
+
+        this.bgmGain = this.ctx.createGain();
+        this.bgmGain.gain.value = this._targetBgmGain();
+        this.bgmGain.connect(this.masterGain);
+
+        if (this.desiredTheme !== 'none' && this.bgmEnabled && !this.muted) {
+          this.setMusicTheme(this.desiredTheme);
+        }
       } catch (e) {
         this.ctx = null;
       }
+    }
+
+    _targetBgmGain() {
+      if (this.muted || !this.bgmEnabled) return 0;
+      return this.bgmDucked ? 0.09 : 0.28;
+    }
+
+    _syncGainNodes() {
+      if (!this.ctx || !this.masterGain || !this.bgmGain) return;
+      const now = this.ctx.currentTime;
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.92, now, 0.03);
+      this.bgmGain.gain.setTargetAtTime(this._targetBgmGain(), now, 0.06);
     }
 
     _createNoiseBuffer() {
@@ -44,14 +96,40 @@
 
     toggleMute() {
       this.muted = !this.muted;
+      this._syncGainNodes();
+      if (this.muted) {
+        this._stopBgmLoop();
+      } else if (this.desiredTheme !== 'none' && this.bgmEnabled) {
+        this.setMusicTheme(this.desiredTheme);
+      }
       return this.muted;
+    }
+
+    toggleBgm() {
+      this.bgmEnabled = !this.bgmEnabled;
+      this._syncGainNodes();
+      if (!this.bgmEnabled) {
+        this._stopBgmLoop();
+      } else if (this.desiredTheme !== 'none' && !this.muted) {
+        this.setMusicTheme(this.desiredTheme);
+      }
+      return this.bgmEnabled;
+    }
+
+    isBgmEnabled() {
+      return this.bgmEnabled;
+    }
+
+    setBgmDuck(ducked) {
+      this.bgmDucked = !!ducked;
+      this._syncGainNodes();
     }
 
     isMuted() {
       return this.muted;
     }
 
-    _tone(type, fStart, fEnd, dur, vol, delay) {
+    _tone(type, fStart, fEnd, dur, vol, delay, dest) {
       if (!this._ready()) return;
       const now = this.ctx.currentTime + (delay || 0);
       const osc = this.ctx.createOscillator();
@@ -65,12 +143,12 @@
       gain.gain.linearRampToValueAtTime(vol, now + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(dest || this.sfxGain || this.ctx.destination);
       osc.start(now);
       osc.stop(now + dur + 0.03);
     }
 
-    _noise(filterType, freqStart, freqEnd, q, dur, vol, delay) {
+    _noise(filterType, freqStart, freqEnd, q, dur, vol, delay, dest) {
       if (!this._ready() || !this.noiseBuffer) return;
       const now = this.ctx.currentTime + (delay || 0);
       const src = this.ctx.createBufferSource();
@@ -88,9 +166,186 @@
       gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       src.connect(filter);
       filter.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(dest || this.sfxGain || this.ctx.destination);
       src.start(now);
       src.stop(now + dur + 0.04);
+    }
+
+    // ========================================================
+    // PROCEDURAL ARCADE BGM SEQUENCER ('menu' | 'battle' | 'climax' | 'none')
+    // ========================================================
+    setMusicTheme(theme) {
+      this.desiredTheme = theme || 'none';
+      if (!this.bgmEnabled || this.muted || this.desiredTheme === 'none') {
+        this.bgmTheme = 'none';
+        this._stopBgmLoop();
+        return;
+      }
+      if (!this._ready()) return;
+      if (this.bgmTheme === this.desiredTheme && this.bgmTimer) return;
+      this.bgmTheme = this.desiredTheme;
+      this.bgmStep = 0;
+      this.bgmNextTime = this.ctx.currentTime + 0.05;
+      this._syncGainNodes();
+      if (!this.bgmTimer) {
+        this.bgmTimer = setInterval(() => this._tickBgm(), 45);
+      }
+    }
+
+    _stopBgmLoop() {
+      if (this.bgmTimer) {
+        clearInterval(this.bgmTimer);
+        this.bgmTimer = null;
+      }
+    }
+
+    _midiToHz(m) {
+      return 440 * Math.pow(2, (m - 69) / 12);
+    }
+
+    _bgmNoteAt(time, type, midi, dur, vol, slideMidi) {
+      if (!this.ctx || !this.bgmGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      const f1 = this._midiToHz(midi);
+      osc.frequency.setValueAtTime(f1, time);
+      if (typeof slideMidi === 'number' && slideMidi !== midi) {
+        osc.frequency.exponentialRampToValueAtTime(this._midiToHz(slideMidi), time + dur);
+      }
+      gain.gain.setValueAtTime(0.0001, time);
+      gain.gain.linearRampToValueAtTime(vol, time + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+      osc.connect(gain);
+      gain.connect(this.bgmGain);
+      osc.start(time);
+      osc.stop(time + dur + 0.02);
+    }
+
+    _bgmDrumAt(time, kind) {
+      if (!this.ctx || !this.bgmGain) return;
+      if (kind === 'kick') {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(145, time);
+        osc.frequency.exponentialRampToValueAtTime(42, time + 0.12);
+        gain.gain.setValueAtTime(0.38, time);
+        gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.15);
+        osc.connect(gain);
+        gain.connect(this.bgmGain);
+        osc.start(time);
+        osc.stop(time + 0.16);
+      } else if (kind === 'snare' && this.noiseBuffer) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'bandpass';
+        filt.frequency.value = 1800;
+        filt.Q.value = 0.9;
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.18, time);
+        gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.11);
+        src.connect(filt);
+        filt.connect(gain);
+        gain.connect(this.bgmGain);
+        src.start(time);
+        src.stop(time + 0.13);
+        this._bgmNoteAt(time, 'triangle', 54, 0.06, 0.10, 42);
+      } else if (kind === 'hat' && this.noiseBuffer) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'highpass';
+        filt.frequency.value = 6500;
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.075, time);
+        gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.045);
+        src.connect(filt);
+        filt.connect(gain);
+        gain.connect(this.bgmGain);
+        src.start(time);
+        src.stop(time + 0.055);
+      }
+    }
+
+    _tickBgm() {
+      if (!this._ready() || !this.bgmEnabled || this.bgmTheme === 'none') {
+        this._stopBgmLoop();
+        return;
+      }
+      const bpm = this.bgmTheme === 'menu' ? 114 : (this.bgmTheme === 'climax' ? 156 : 142);
+      const stepSec = 60 / bpm / 4; // 16th-note step
+      const lookAhead = 0.14;
+      while (this.bgmNextTime < this.ctx.currentTime + lookAhead) {
+        this._scheduleBgmStep(this.bgmStep, this.bgmNextTime, stepSec);
+        this.bgmNextTime += stepSec;
+        this.bgmStep = (this.bgmStep + 1) % 64; // 4-bar loop (64 16th notes)
+      }
+    }
+
+    _scheduleBgmStep(step, t, stepSec) {
+      const bar = Math.floor(step / 16);
+      const s = step % 16;
+
+      if (this.bgmTheme === 'menu') {
+        // Groovy arcade lobby synthwave (Am - F - C - G)
+        const roots = [45, 41, 48, 43];
+        const root = roots[bar];
+        if (s === 0 || s === 8) this._bgmDrumAt(t, 'kick');
+        if (s === 4 || s === 12) this._bgmDrumAt(t, 'snare');
+        if (s % 2 === 1) this._bgmDrumAt(t, 'hat');
+
+        // Warm octave bass
+        if (s === 0 || s === 3 || s === 6 || s === 8 || s === 11 || s === 14) {
+          const note = (s === 6 || s === 14) ? root + 12 : root;
+          this._bgmNoteAt(t, 'triangle', note, stepSec * 1.6, 0.24);
+        }
+        // Pad chord on beat 1
+        if (s === 0) {
+          const chord = [root + 12, root + 15, root + 19];
+          for (let i = 0; i < chord.length; i++) {
+            this._bgmNoteAt(t, 'sine', chord[i], stepSec * 12, 0.06);
+          }
+        }
+        // Playful pentatonic pluck
+        const arp = [12, -1, 15, -1, 19, -1, 24, -1, 19, -1, 15, 19, 22, -1, 19, -1];
+        if (arp[s] >= 0) {
+          this._bgmNoteAt(t, 'sine', root + arp[s], stepSec * 1.8, 0.09);
+        }
+        return;
+      }
+
+      // Battle & Climax: High-energy 142/156 BPM fighting game beat (Em - C - D - Bm/B7)
+      const isClimax = this.bgmTheme === 'climax';
+      const battleRoots = [40, 36, 38, 35];
+      const root = battleRoots[bar];
+
+      // Drums
+      if (s === 0 || s === 6 || s === 8 || (s === 10 && bar % 2 === 1)) this._bgmDrumAt(t, 'kick');
+      if (s === 4 || s === 12) this._bgmDrumAt(t, 'snare');
+      if (isClimax || s % 2 === 0 || s === 15) this._bgmDrumAt(t, 'hat');
+
+      // Driving 16th/8th synth bass
+      if (s % 2 === 0) {
+        const bassNote = (s === 6 || s === 14) ? root + 12 : root;
+        this._bgmNoteAt(t, 'sawtooth', bassNote, stepSec * 1.35, 0.14);
+      }
+
+      // Power chord stabs
+      if (s === 0 || s === 10) {
+        this._bgmNoteAt(t, 'square', root + 12, stepSec * 2.2, 0.065);
+        this._bgmNoteAt(t, 'square', root + 19, stepSec * 2.2, 0.055);
+      }
+
+      // Energetic arcade lead melody (changes in bar 3 & 4)
+      const leadA = [76, -1, 79, -1, 83, -1, 79, 81, 83, -1, 86, -1, 83, -1, 79, -1];
+      const leadB = [76, -1, 79, 81, 83, -1, 88, -1, 86, -1, 83, 81, 79, -1, 76, -1];
+      const pat = (bar % 2 === 0) ? leadA : leadB;
+      if (pat[s] > 0) {
+        const pitch = isClimax ? pat[s] + 12 : pat[s];
+        this._bgmNoteAt(t, isClimax ? 'sawtooth' : 'triangle', pitch, stepSec * 1.9, isClimax ? 0.11 : 0.13);
+      }
     }
 
     playJump() {
@@ -724,6 +979,58 @@
       this._tone('triangle', 420, 160, 0.16, 0.18, 0.07);
       this._tone('triangle', 480, 140, 0.18, 0.18, 0.14);
       this._noise('lowpass', 1200, 220, 1.2, 0.28, 0.20, 0.04);
+    }
+
+    // ========================================================
+    // UI, CROWD & MATCH FLOW SFX
+    // ========================================================
+    playUIClick() {
+      this._tone('sine', 760, 1080, 0.055, 0.09, 0);
+      this._tone('triangle', 1240, 1520, 0.045, 0.05, 0.015);
+    }
+
+    playCharSelect() {
+      this._tone('triangle', 523, 659, 0.09, 0.11, 0);
+      this._tone('sine', 784, 1046, 0.14, 0.10, 0.04);
+    }
+
+    playReady() {
+      this._tone('triangle', 587, 587, 0.08, 0.12, 0);
+      this._tone('triangle', 880, 1175, 0.18, 0.14, 0.07);
+    }
+
+    playComboMilestone(count) {
+      const base = Math.min(1100, 520 + (count || 3) * 45);
+      this._tone('sine', base, base * 1.25, 0.10, 0.11, 0);
+      this._tone('triangle', base * 1.5, base * 1.75, 0.14, 0.09, 0.04);
+    }
+
+    playCrowdCheer() {
+      this._noise('bandpass', 650, 1650, 0.7, 0.55, 0.14, 0);
+      this._noise('bandpass', 1100, 2200, 0.9, 0.45, 0.10, 0.10);
+      this._tone('triangle', 392, 523, 0.35, 0.06, 0.05);
+    }
+
+    playRoundEnd() {
+      this._tone('sine', 988, 960, 0.22, 0.15, 0);
+      this._tone('sine', 988, 960, 0.22, 0.15, 0.16);
+      this._tone('sine', 1318, 1280, 0.38, 0.16, 0.32);
+    }
+
+    playVictory() {
+      this._tone('triangle', 523, 523, 0.11, 0.16, 0);
+      this._tone('triangle', 659, 659, 0.11, 0.16, 0.11);
+      this._tone('triangle', 784, 784, 0.12, 0.16, 0.22);
+      this._tone('sawtooth', 1046, 1046, 0.48, 0.15, 0.34);
+      this._tone('sine', 523, 523, 0.48, 0.14, 0.34);
+      this._tone('sine', 784, 784, 0.48, 0.12, 0.34);
+      this.playCrowdCheer();
+    }
+
+    playDefeat() {
+      this._tone('sawtooth', 392, 370, 0.22, 0.13, 0);
+      this._tone('sawtooth', 349, 330, 0.22, 0.13, 0.22);
+      this._tone('sawtooth', 311, 261, 0.45, 0.15, 0.44);
     }
   }
 

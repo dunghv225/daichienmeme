@@ -321,6 +321,7 @@
         mobTagButton: null,
         mobEnergyFill: document.getElementById('mobEnergyFill'),
         mobEnergyText: document.getElementById('mobEnergyText'),
+        btnBgm: document.getElementById('btnBgm'),
         btnTouchToggle: document.getElementById('btnTouchToggle'),
         btnDismissRotate: document.getElementById('btnDismissRotate')
       };
@@ -577,6 +578,16 @@
 
       // Mute button
       this.ui.btnMute.addEventListener('click', toggleSound);
+
+      if (this.ui.btnBgm) {
+        this.ui.btnBgm.addEventListener('click', () => {
+          this.audio.unlock();
+          const on = this.audio.toggleBgm();
+          this.ui.btnBgm.textContent = on ? '🎵' : '🎶';
+          this.ui.btnBgm.style.opacity = on ? '1' : '0.5';
+          this.ui.btnBgm.classList.toggle('active', on);
+        });
+      }
 
       if (this.ui.btnTouchToggle) {
         this.ui.btnTouchToggle.addEventListener('click', () => {
@@ -979,6 +990,22 @@
 
       this.ui.pauseOverlay.classList.toggle('show', this.paused && this.mode === 'ai' && inMatch);
       this.ui.resultOverlay.classList.toggle('show', this.phase === 'match_over' && inMatch);
+
+      if (this.audio && this.audio.setMusicTheme) {
+        this.audio.setBgmDuck(this.paused && this.mode === 'ai' && inMatch);
+        if (!inMatch) {
+          this.audio.setMusicTheme('menu');
+        } else if (this.phase === 'match_over') {
+          this.audio.setMusicTheme('none');
+        } else {
+          const lowHp = this.p1 && this.ai && (
+            (this.p1.hp > 0 && this.p1.hp / (this.p1.maxHp || 1000) < 0.30) ||
+            (this.ai.hp > 0 && this.ai.hp / (this.ai.maxHp || 1000) < 0.30)
+          );
+          const finalRound = this.p1Wins === 1 && this.aiWins === 1;
+          this.audio.setMusicTheme((lowHp || finalRound) ? 'climax' : 'battle');
+        }
+      }
       if (this.ui.arenaShell) this.ui.arenaShell.classList.toggle('in-match', inMatch);
 
       if (this.ui.fightHud) this.ui.fightHud.style.opacity = showFightHud ? '1' : '0';
@@ -1683,6 +1710,8 @@
         this.ui.onlineRematchStatus.textContent = 'Cả 2 cùng bấm Tái đấu để đánh tiếp!';
         this._syncOverlays();
         this._updateHUD();
+        if (iWon) this.audio.playVictory();
+        else this.audio.playDefeat();
       }
     }
 
@@ -2222,6 +2251,7 @@
       this.phaseTimer = this.cfg.MATCH.ROUND_OVER_DURATION;
       this.crowdExcite = 1.0;
       this.audio.playKO();
+      if (this.audio.playCrowdCheer) this.audio.playCrowdCheer();
       this._showBanner(reasonText, '#ff4d6d');
       this._updateHUD();
     }
@@ -2408,6 +2438,8 @@
             this.ui.resultSub.textContent =
               this.p1.name + ' vs ' + this.ai.name + ' • Tỉ số: ' + this.p1Wins + ' - ' + this.aiWins + ' • AI: ' + this.cfg.AI_PRESETS[this.difficulty].label;
             this._syncOverlays();
+            if (playerWon) this.audio.playVictory();
+            else this.audio.playDefeat();
           } else {
             this.roundNumber++;
             this.startRound();
@@ -2426,6 +2458,12 @@
       const p1MaxHp = this.p1.maxHp || this.cfg.FIGHTER.MAX_HP;
       const aiMaxHp = this.ai.maxHp || this.cfg.FIGHTER.MAX_HP;
       const maxEn = this.cfg.FIGHTER.MAX_ENERGY;
+
+      if (this.screen === 'playing' && this.phase === 'fighting' && this.audio && this.audio.setMusicTheme) {
+        const lowHp = (this.p1.hp > 0 && this.p1.hp / p1MaxHp < 0.30) || (this.ai.hp > 0 && this.ai.hp / aiMaxHp < 0.30);
+        const finalRound = this.p1Wins === 1 && this.aiWins === 1;
+        this.audio.setMusicTheme((lowHp || finalRound) ? 'climax' : 'battle');
+      }
 
       this.ui.p1HpFill.style.width = Math.max(0, (this.p1.hp / p1MaxHp) * 100) + '%';
       this.ui.p1HpTrail.style.width = Math.max(0, (this.p1.displayHp / p1MaxHp) * 100) + '%';
