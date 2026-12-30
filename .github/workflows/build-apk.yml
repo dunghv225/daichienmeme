@@ -33,9 +33,15 @@ jobs:
 
       - name: Prepare Capacitor project and build APK
         run: |
-          mkdir -p /tmp/cap-build/www
+          mkdir -p /tmp/cap-build/www/assets/characters
           cp index.html /tmp/cap-build/www/
-          cp -r css js assets /tmp/cap-build/www/
+          cp -r css js /tmp/cap-build/www/
+          cp -r assets/bg assets/ui /tmp/cap-build/www/assets/
+          for dir in assets/characters/*/; do
+            cid=$(basename "$dir")
+            mkdir -p "/tmp/cap-build/www/assets/characters/$cid"
+            cp "$dir"*_spritesheet.* "/tmp/cap-build/www/assets/characters/$cid/" 2>/dev/null || true
+          done
 
           cd /tmp/cap-build
           cat << 'EOF' > package.json
