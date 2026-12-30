@@ -866,7 +866,8 @@
       this.touchHeld.left = false;
       this.touchHeld.right = false;
       this.touchHeld.block = false;
-      const ids = ['mobBtnLeft', 'mobBtnRight', 'mobBtnBlock'];
+      this.touchUpHeld = false;
+      const ids = ['mobBtnUp', 'mobBtnDown', 'mobBtnLeft', 'mobBtnRight'];
       for (let i = 0; i < ids.length; i++) {
         const el = document.getElementById(ids[i]);
         if (el) el.classList.remove('pressed');
@@ -892,35 +893,54 @@
       };
 
       const dpad = document.getElementById('mobDpad');
+      const btnUp = document.getElementById('mobBtnUp');
+      const btnDown = document.getElementById('mobBtnDown');
       const btnLeft = document.getElementById('mobBtnLeft');
       const btnRight = document.getElementById('mobBtnRight');
-      const setHoriz = (leftOn, rightOn) => {
-        const changed = this.touchHeld.left !== leftOn || this.touchHeld.right !== rightOn;
+      this.touchUpHeld = false;
+
+      const setDpadState = (upOn, downOn, leftOn, rightOn) => {
+        const changed = this.touchHeld.left !== leftOn || this.touchHeld.right !== rightOn || this.touchHeld.block !== downOn;
+        const justJumped = upOn && !this.touchUpHeld;
+        this.touchUpHeld = upOn;
         this.touchHeld.left = leftOn;
         this.touchHeld.right = rightOn;
+        this.touchHeld.block = downOn;
+
+        if (btnUp) btnUp.classList.toggle('pressed', upOn);
+        if (btnDown) btnDown.classList.toggle('pressed', downOn);
         if (btnLeft) btnLeft.classList.toggle('pressed', leftOn);
         if (btnRight) btnRight.classList.toggle('pressed', rightOn);
+
+        if (justJumped && this.phase === 'fighting' && !this.paused) {
+          this._haptic(8);
+          if (this.mode === 'online') this.net.sendInput({ jumpPressed: true });
+          else this.queuedJump = true;
+        }
         if (changed && this.mode === 'online' && this.screen === 'playing' && this.phase === 'fighting') {
           this._syncOnlineHeld(false);
         }
       };
 
-      if (dpad && btnLeft && btnRight) {
+      if (dpad && btnUp && btnDown && btnLeft && btnRight) {
+        const hitRect = (t, el, pad) => {
+          const r = el.getBoundingClientRect();
+          return t.clientX >= r.left - pad && t.clientX <= r.right + pad && t.clientY >= r.top - pad && t.clientY <= r.bottom + pad;
+        };
         const updateFromTouches = (touches) => {
+          let wantUp = false;
+          let wantDown = false;
           let wantLeft = false;
           let wantRight = false;
-          const lRect = btnLeft.getBoundingClientRect();
-          const rRect = btnRight.getBoundingClientRect();
-          const pad = 14;
+          const pad = 8;
           for (let i = 0; i < touches.length; i++) {
             const t = touches[i];
-            if (t.clientX >= lRect.left - pad && t.clientX <= lRect.right + 4 && t.clientY >= lRect.top - pad && t.clientY <= lRect.bottom + pad) {
-              wantLeft = true;
-            } else if (t.clientX >= rRect.left - 4 && t.clientX <= rRect.right + pad && t.clientY >= rRect.top - pad && t.clientY <= rRect.bottom + pad) {
-              wantRight = true;
-            }
+            if (hitRect(t, btnUp, pad)) wantUp = true;
+            if (hitRect(t, btnDown, pad)) wantDown = true;
+            if (hitRect(t, btnLeft, pad)) wantLeft = true;
+            if (hitRect(t, btnRight, pad)) wantRight = true;
           }
-          setHoriz(wantLeft, wantRight);
+          setDpadState(wantUp, wantDown, wantLeft, wantRight);
         };
 
         dpad.addEventListener('touchstart', (e) => {
@@ -936,48 +956,28 @@
           e.preventDefault();
           updateFromTouches(e.touches);
         }, { passive: false });
-        dpad.addEventListener('touchcancel', () => setHoriz(false, false));
+        dpad.addEventListener('touchcancel', () => setDpadState(false, false, false, false));
 
         // Mouse/desktop pointer fallback for testing
-        const bindMouseDir = (el, isLeft) => {
+        const bindMouseDir = (el, u, d, l, r) => {
           el.addEventListener('pointerdown', (e) => {
             if (e.pointerType === 'touch') return;
             e.preventDefault();
             this.audio.unlock();
-            setHoriz(isLeft, !isLeft);
+            setDpadState(u, d, l, r);
           });
           const up = (e) => {
             if (e.pointerType === 'touch') return;
-            setHoriz(false, false);
+            setDpadState(false, false, false, false);
           };
           el.addEventListener('pointerup', up);
           el.addEventListener('pointercancel', up);
           el.addEventListener('pointerleave', up);
         };
-        bindMouseDir(btnLeft, true);
-        bindMouseDir(btnRight, false);
-      }
-
-      const btnBlock = document.getElementById('mobBtnBlock');
-      if (btnBlock) {
-        const setBlock = (on) => {
-          if (this.touchHeld.block === on) return;
-          this.touchHeld.block = on;
-          btnBlock.classList.toggle('pressed', on);
-          if (this.mode === 'online' && this.screen === 'playing' && this.phase === 'fighting') {
-            this._syncOnlineHeld(false);
-          }
-        };
-        btnBlock.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          this.audio.unlock();
-          if (btnBlock.setPointerCapture) {
-            try { btnBlock.setPointerCapture(e.pointerId); } catch (_) {}
-          }
-          setBlock(true);
-        });
-        btnBlock.addEventListener('pointerup', () => setBlock(false));
-        btnBlock.addEventListener('pointercancel', () => setBlock(false));
+        bindMouseDir(btnUp, true, false, false, false);
+        bindMouseDir(btnDown, false, true, false, false);
+        bindMouseDir(btnLeft, false, false, true, false);
+        bindMouseDir(btnRight, false, false, false, true);
       }
 
       ['punch', 'skill1', 'skill2', 'skill3', 'skill4'].forEach((k) => {
@@ -994,12 +994,6 @@
           if (this.mode === 'online') this.net.sendInput({ skill: k, skillDir: dir });
           else { this.queuedSkill = k; this.queuedSkillDir = dir; }
         });
-      });
-
-      const mobJump = document.getElementById('mobBtn_jump');
-      bindActionTap(mobJump, () => {
-        if (this.mode === 'online') this.net.sendInput({ jumpPressed: true });
-        else this.queuedJump = true;
       });
 
       const regMobUtil = (id, prop, fn) => {

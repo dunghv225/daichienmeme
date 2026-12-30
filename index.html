@@ -176,13 +176,18 @@
       <!-- Mobile Touch Controls (shown on touch/small screens during match) -->
       <div class="mobile-controls" id="mobileControls" aria-hidden="true">
         <div class="mob-left-pad">
-          <button class="mob-btn mob-block-btn" id="mobBtnBlock" type="button" aria-label="Đỡ đòn">
-            <span class="mob-icon">🛡️</span>
-            <span class="mob-lbl">ĐỠ</span>
-          </button>
           <div class="mob-dpad" id="mobDpad">
-            <button class="mob-btn mob-dir-btn" id="mobBtnLeft" type="button" aria-label="Sang trái">◀</button>
-            <button class="mob-btn mob-dir-btn" id="mobBtnRight" type="button" aria-label="Sang phải">▶</button>
+            <button class="mob-btn mob-dir-btn mob-up" id="mobBtnUp" type="button" aria-label="Nhảy lên">
+              <span>▲</span>
+              <span class="mob-dir-sub">NHẢY</span>
+            </button>
+            <button class="mob-btn mob-dir-btn mob-left" id="mobBtnLeft" type="button" aria-label="Lùi / Sang trái">◀</button>
+            <div class="mob-dpad-core"></div>
+            <button class="mob-btn mob-dir-btn mob-right" id="mobBtnRight" type="button" aria-label="Tiến / Sang phải">▶</button>
+            <button class="mob-btn mob-dir-btn mob-down" id="mobBtnDown" type="button" aria-label="Ngồi / Đỡ đòn">
+              <span>▼</span>
+              <span class="mob-dir-sub">ĐỠ</span>
+            </button>
           </div>
         </div>
 
@@ -212,10 +217,6 @@
               <span class="lol-cd-sweep"></span>
               <span class="lol-cd-text"></span>
               <span class="mob-tag-lbl">LƯỚT</span>
-            </button>
-            <button class="mob-btn mob-jump-btn" id="mobBtn_jump" type="button" aria-label="Nhảy">
-              <span class="mob-icon">⬆</span>
-              <span class="mob-tag-lbl">NHẢY</span>
             </button>
           </div>
 
