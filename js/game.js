@@ -142,6 +142,10 @@
       this._bindDOM();
       this._resizeCanvas();
       window.addEventListener('resize', () => this._resizeCanvas());
+      window.addEventListener('orientationchange', () => {
+        setTimeout(() => this._resizeCanvas(), 120);
+        setTimeout(() => this._resizeCanvas(), 350);
+      });
       document.addEventListener('fullscreenchange', () => this._resizeCanvas());
       this._bindNet();
       this._loadAssets();
@@ -167,16 +171,17 @@
       const lh = this.cfg.ARENA.HEIGHT;
       const bgScale = Math.max(pw / lw, ph / lh);
       const worldScale = Math.min(pw / lw, ph / lh);
+      const mobileLift = (this.touchUIEnabled && cssH <= 540 && cssW > cssH) ? Math.round(ph * 0.065) : 0;
       this.viewTransform = {
         pw,
         ph,
         dpr,
         bgScale,
         bgOffX: (pw - lw * bgScale) / 2,
-        bgOffY: ph - lh * bgScale,
+        bgOffY: ph - lh * bgScale - Math.round(mobileLift * 0.5),
         worldScale,
         worldOffX: (pw - lw * worldScale) / 2,
-        worldOffY: ph - lh * worldScale
+        worldOffY: ph - lh * worldScale - mobileLift
       };
     }
 

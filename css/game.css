@@ -2524,7 +2524,7 @@ kbd {
   position: relative;
   appearance: none;
   border: 2px solid rgba(255, 255, 255, 0.28);
-  background: rgba(10, 16, 32, 0.78);
+  background: rgba(10, 16, 32, 0.56);
   color: #f8fafc;
   display: inline-flex;
   flex-direction: column;
@@ -2776,24 +2776,30 @@ kbd {
 /* Responsive adjustments for Mobile & Small Screens */
 @media (max-width: 960px), (max-height: 540px) {
   .fc-btn {
-    width: 32px;
-    height: 32px;
-    font-size: 14px;
-    border-radius: 8px;
+    width: 28px;
+    height: 28px;
+    font-size: 13px;
+    border-radius: 7px;
   }
 
-  .floating-controls {
-    top: 6px;
-    right: 8px;
+  .floating-controls,
+  .arena-shell.in-match.touch-ui .floating-controls {
+    top: 4px;
+    bottom: auto;
+    right: max(8px, env(safe-area-inset-right));
     gap: 4px;
   }
 
   .hud {
     top: 8px;
-    left: 10px;
-    right: 10px;
-    grid-template-columns: 1fr 68px 1fr;
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    grid-template-columns: 1fr 64px 1fr;
     gap: 8px;
+  }
+
+  .arena-shell.in-match .hud {
+    top: 36px;
   }
 
   .fighter-name {
