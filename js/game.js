@@ -1088,11 +1088,6 @@
           const idleMeta = asset.data.animations.idle;
           const fr = idleMeta.frames[0];
           tctx.drawImage(asset.img, fr.x + 48, fr.y + 76, 224, 224, 0, 0, 96, 96);
-        } else {
-          tctx.font = '44px sans-serif';
-          tctx.textAlign = 'center';
-          tctx.textBaseline = 'middle';
-          tctx.fillText(def.icon || '⚡', 48, 50);
         }
 
         const nm = document.createElement('span');
@@ -1895,85 +1890,63 @@
     }
 
     _loadAssets() {
-      // Preload selected map first, remaining maps in background
+      // Preload all arena maps
       if (this.maps) {
-        const sortedMaps = this.maps.LIST.slice().sort((a, b) => (a.id === this.selectedMapId ? -1 : (b.id === this.selectedMapId ? 1 : 0)));
-        sortedMaps.forEach((m, idx) => {
-          const loadMap = () => {
-            const img = new Image();
-            img.onload = () => { this.mapImages[m.id] = { img, loaded: true }; };
-            img.onerror = () => { this.mapImages[m.id] = { img: null, loaded: false }; };
-            img.src = m.image;
-          };
-          if (idx === 0) loadMap();
-          else setTimeout(loadMap, idx * 120);
+        this.maps.LIST.forEach(m => {
+          const img = new Image();
+          img.onload = () => { this.mapImages[m.id] = { img, loaded: true }; };
+          img.onerror = () => { this.mapImages[m.id] = { img: null, loaded: false }; };
+          img.src = m.image;
         });
       }
 
       const list = this.chars.LIST;
-      const prioritySet = new Set([this.p1TeamIds[0] || 'doge', this.aiTeamIds[0] || 'flork']);
-      let priorityLoaded = 0;
-      const priorityTotal = prioritySet.size;
-      let booted = false;
+      let loaded = 0;
+      let failed = false;
 
-      const bootGame = () => {
-        if (booted) return;
-        booted = true;
-        this._buildRosterCards();
-        this._buildMapCards();
-        this._rebuildFighters();
-        if (window.MemePK.SkillSimulator) {
-          this.simulator = new window.MemePK.SkillSimulator(this);
-        }
-        this._syncCharSelectUI();
-        this.phase = 'menu';
-        this.screen = 'title';
-        this._syncNetStatusUI();
-        this._syncOverlays();
-        this.lastFrameTime = performance.now();
-        requestAnimationFrame(t => this._loop(t));
-      };
-
-      const loadChar = (def) => {
-        if (this.assets[def.id]) return;
+      list.forEach(def => {
         const data = def.getSheet();
-        if (!data) return;
+        if (!data) {
+          failed = true;
+          this.ui.errorBox.style.display = 'block';
+          this.ui.errorBox.textContent = 'Không tìm thấy dữ liệu spritesheet cho nhân vật: ' + def.name;
+          return;
+        }
         const img = new Image();
         img.onload = () => {
-          this.assets[def.id] = { def, data, img, tinted: null };
-          const card = this.rosterCards[def.id];
-          if (card) {
-            const thumb = card.querySelector('canvas');
-            if (thumb) {
-              const tctx = thumb.getContext('2d');
-              const fr = data.animations.idle.frames[0];
-              tctx.clearRect(0, 0, thumb.width, thumb.height);
-              tctx.drawImage(img, fr.x + 48, fr.y + 76, 224, 224, 0, 0, 96, 96);
-            }
+          this.assets[def.id] = {
+            def: def,
+            data: data,
+            img: img,
+            tinted: null
+          };
+          loaded++;
+          if (this.ui.titleNetBadge && loaded < list.length) {
+            this.ui.titleNetBadge.textContent = '⏳ Đang tải tướng ' + loaded + ' / ' + list.length + '...';
           }
-          if (prioritySet.has(def.id)) {
-            priorityLoaded++;
-            if (this.ui.titleNetBadge && priorityLoaded < priorityTotal) {
-              this.ui.titleNetBadge.textContent = '⏳ Đang tải tướng ' + priorityLoaded + ' / ' + priorityTotal + '...';
+          if (loaded === list.length && !failed) {
+            this._buildRosterCards();
+            this._buildMapCards();
+            this._rebuildFighters();
+            if (window.MemePK.SkillSimulator) {
+              this.simulator = new window.MemePK.SkillSimulator(this);
             }
-            if (priorityLoaded >= priorityTotal) {
-              bootGame();
-              // Background-load remaining characters smoothly
-              const rest = list.filter(c => !prioritySet.has(c.id));
-              rest.forEach((c, idx) => setTimeout(() => loadChar(c), idx * 80));
-            }
+            this._syncCharSelectUI();
+            this.phase = 'menu';
+            this.screen = 'title';
+            this._syncNetStatusUI();
+            this._syncOverlays();
+            this.lastFrameTime = performance.now();
+            requestAnimationFrame(t => this._loop(t));
           }
         };
         img.onerror = () => {
-          if (prioritySet.has(def.id)) {
-            priorityLoaded++;
-            if (priorityLoaded >= priorityTotal) bootGame();
-          }
+          failed = true;
+          this.ui.errorBox.style.display = 'block';
+          this.ui.errorBox.textContent = 'Không tải được ảnh spritesheet: ' + def.folder + data.image;
         };
         img.src = def.folder + data.image;
-      };
-
-      list.filter(c => prioritySet.has(c.id)).forEach(loadChar);
+      });
     }
 
     _getTintedSheet(asset) {
