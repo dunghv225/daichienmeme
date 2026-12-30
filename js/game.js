@@ -332,6 +332,10 @@
       if (this.ui.btnTouchToggle) {
         this.ui.btnTouchToggle.classList.toggle('active', this.touchUIEnabled);
       }
+      const apkBtn = document.getElementById('btnDownloadApk');
+      if (apkBtn && window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) {
+        apkBtn.style.display = 'none';
+      }
 
       this.previewCtx = this.ui.charPreviewCanvas ? this.ui.charPreviewCanvas.getContext('2d') : null;
 

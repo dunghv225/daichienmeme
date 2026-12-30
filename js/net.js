@@ -19,6 +19,9 @@
     }
 
     _resolveUrl() {
+      if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) {
+        return 'wss://daichienmeme.onrender.com';
+      }
       const proto = window.location.protocol;
       if (proto === 'http:' || proto === 'https:') {
         const wsProto = proto === 'https:' ? 'wss:' : 'ws:';
