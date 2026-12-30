@@ -31,9 +31,6 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Prepare Capacitor project and build APK
         run: |
           mkdir -p /tmp/cap-build/www
